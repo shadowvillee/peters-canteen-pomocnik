@@ -32,6 +32,9 @@ for (const row of window.CHEF_PHOTOS || []) {
     if (!combined.some(old => old.image === view.image)) combined.push(view);
   }
 }
+for (const row of photos.values()) {
+  row.images.sort((a,b) => (b.date || "").localeCompare(a.date || ""));
+}
 const unavailablePhotos = new Set();
 function dishPhotos(id) {
   const views = photos.get(id)?.images || [];
@@ -75,10 +78,10 @@ function dishImage(dish, {lazy = false, view = dishPhotos(dish.id)[0]} = {}) {
   if (view && !unavailablePhotos.has(view.image)) {
     img.alt = dish.title;
     img.addEventListener("error", () => {
-      const wasAvailable = hasPhoto(dish.id);
+      const wasCover = dishPhotos(dish.id)[0]?.image === view.image;
       unavailablePhotos.add(view.image);
       showPlaceholder();
-      if (wasAvailable && !hasPhoto(dish.id) && $("with-photo").checked) renderGallery();
+      if (wasCover) renderGallery();
     }, {once:true});
     img.src = view.image;
   } else {
@@ -177,12 +180,15 @@ function renderGallery() {
   const filtered = dishes.filter(d => (d.kind !== "Polévka" || photos.has(d.id)) && (!query || words(d.title, query)) &&
     C.matchesProtein(d.protein, protein) && (!style || d.style === style) && (!side || d.sides.includes(side)) &&
     (!$("with-photo").checked || hasPhoto(d.id)));
+  const ranked = filtered.map(dish => ({dish, cover:dishPhotos(dish.id)[0]}));
+  ranked.sort((a,b) => Number(Boolean(b.cover)) - Number(Boolean(a.cover)) ||
+    (b.cover?.date || "").localeCompare(a.cover?.date || "") || b.dish.date.localeCompare(a.dish.date));
   $("gallery-count").textContent = "Nalezeno " + filtered.length;
   const grid = $("dish-grid");
   grid.replaceChildren();
-  for (const dish of filtered.slice(0, shown)) {
+  for (const {dish, cover} of ranked.slice(0, shown)) {
     const card = el("article", "", "dish");
-    card.append(dishImage(dish, {lazy:true}));
+    card.append(dishImage(dish, {lazy:true, view:cover}));
     const body = el("div", "", "dish-body");
     const h = el("h2");
     h.append(trigger(dish.title, () => detail(dish), "dish-title"));
